@@ -1,4 +1,3 @@
-# disiscrizione-newsletter-essenza-poetica
 <!DOCTYPE html>
 <html lang="it">
 <head>
