@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=Montserrat:wght@300;400;500;600&display=swap');
 
@@ -123,6 +124,12 @@
     font-weight: 500;
   }
 
+  .ep-turnstile-wrap {
+    display: flex;
+    justify-content: center;
+    margin: 18px 0 6px;
+  }
+
   .ep-privacy {
     display: flex;
     align-items: flex-start;
@@ -130,7 +137,7 @@
     font-size: 0.82rem;
     line-height: 1.45;
     color: #453b31;
-    margin: 20px 0 18px;
+    margin: 16px 0 18px;
     cursor: pointer;
   }
 
@@ -190,6 +197,9 @@
   </p>
 
   <form id="epUnsubForm" onsubmit="return handleUnsub(event)">
+    <!-- Campo trappola (honeypot) per bot -->
+    <input type="text" name="website" id="epWebsite" tabindex="-1" autocomplete="off" style="display:none;">
+
     <div class="ep-group">
       <label class="ep-label" for="epName">Il tuo nome *</label>
       <input type="text" id="epName" class="ep-input" required oninput="updatePreview()">
@@ -221,13 +231,21 @@
       <div id="epPreview" class="ep-preview-box"></div>
     </div>
 
+    <div class="ep-turnstile-wrap">
+      <div class="cf-turnstile"
+           data-sitekey="0x4AAAAAAG8QMPQmEHwPQbgt"
+           data-callback="onTurnstileSuccess"
+           data-expired-callback="onTurnstileExpired"
+           data-error-callback="onTurnstileExpired"></div>
+    </div>
+
     <label class="ep-privacy">
-      <input type="checkbox" id="epPrivacy" onchange="toggleButton()">
+      <input type="checkbox" id="epPrivacy" onchange="updateButtonState()">
       <span>Dichiaro di aver letto e accettato la privacy.</span>
     </label>
 
     <button type="submit" id="epSubmitBtn" class="ep-btn" disabled>Invia</button>
-    <div id="epError" class="ep-error">Compila nome, email e spunta la privacy.</div>
+    <div id="epError" class="ep-error">Compila nome, email, completa la verifica e spunta la privacy.</div>
   </form>
 
   <div id="epSuccess" class="ep-success">La tua disiscrizione dalla newsletter è avvenuta.</div>
@@ -236,6 +254,19 @@
 <script>
   const DEST_EMAIL = "truciolidikortech@gmail.com";
   const ENDPOINT_URL = "https://script.google.com/macros/s/AKfycby9AtzKoA8qnMfWtU453kcrzND3kbKEMtjyTgm1fyd17YbZ9Ec94TQSG33Hj3qe0tFcKg/exec";
+
+  let turnstileToken = "";
+  let isSubmitted = false;
+
+  function onTurnstileSuccess(token) {
+    turnstileToken = token || "";
+    updateButtonState();
+  }
+
+  function onTurnstileExpired() {
+    turnstileToken = "";
+    updateButtonState();
+  }
 
   function buildMessage() {
     const name = document.getElementById("epName").value.trim() || "[nome]";
@@ -252,20 +283,24 @@
     document.getElementById("epPreview").textContent = buildMessage();
   }
 
-  function toggleButton() {
-    document.getElementById("epSubmitBtn").disabled = !document.getElementById("epPrivacy").checked;
+  function updateButtonState() {
+    const privacyChecked = document.getElementById("epPrivacy").checked;
+    document.getElementById("epSubmitBtn").disabled = isSubmitted || !(privacyChecked && turnstileToken);
   }
 
   async function handleUnsub(event) {
     event.preventDefault();
+    const honeypot = document.getElementById("epWebsite").value.trim();
+    if (honeypot) return false;
+
     const name = document.getElementById("epName").value.trim();
     const email = document.getElementById("epEmail").value.trim();
     const privacy = document.getElementById("epPrivacy").checked;
     const errorEl = document.getElementById("epError");
     const btn = document.getElementById("epSubmitBtn");
 
-    if (!name || !email || !privacy) {
-      errorEl.textContent = "Compila nome, email e spunta la privacy.";
+    if (!name || !email || !privacy || !turnstileToken) {
+      errorEl.textContent = "Compila nome, email, completa la verifica di sicurezza e spunta la privacy.";
       errorEl.style.display = "block";
       return false;
     }
@@ -287,23 +322,26 @@
           name,
           email,
           privacyAccepted: true,
-          message
+          message,
+          turnstileToken
         })
       });
 
+      isSubmitted = true;
       document.getElementById("epSuccess").style.display = "block";
       btn.textContent = "Inviato";
     } catch (err) {
       errorEl.textContent = "Errore durante l'invio automatico. Riprova tra poco.";
       errorEl.style.display = "block";
-      btn.disabled = false;
       btn.textContent = "Invia";
+      updateButtonState();
     }
 
     return false;
   }
 
   updatePreview();
+  updateButtonState();
 </script>
 </body>
 </html>
